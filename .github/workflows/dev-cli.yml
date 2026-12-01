@@ -1,0 +1,51 @@
+name: dev CLI (Windows)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fonts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
+        with:
+          github_access_token: ${{ github.token }}
+      - name: Build the fonts
+        run: echo "FONTS=$(nix build --no-link --print-out-paths .#fonts)" >>"$GITHUB_ENV"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fonts
+          path: ${{ env.FONTS }}
+          if-no-files-found: error
+          retention-days: 3
+
+  windows:
+    needs: fonts
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: fonts
+          path: ${{ runner.temp }}/fonts
+      - name: Build the dev CLI
+        shell: pwsh
+        env:
+          GEORGIAN_FOR_GARMIN_FONTS: ${{ runner.temp }}/fonts
+        run: cargo build --locked -p georgian-for-garmin --features dev
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: georgian-for-garmin-dev-windows-x64
+          path: target/debug/georgian-for-garmin.exe
+          if-no-files-found: error
+          retention-days: 7
